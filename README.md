@@ -10,6 +10,8 @@ Eine kleine Web-App zum Zählen von Kassenbeuteln (Abschöpfung laut Z-Bericht +
 - Beliebig viele Beutel; je Beutel eine Tageseinnahme mit Kassendatum, Z-Bericht-Nr. (oder Beleg-Nr. des Entnahmebelegs) und genau einem Abschöpfungsbetrag (das Soll)
 - Optional: Foto der Quittung (Z-Bericht oder Entnahmebeleg) – die App liest Datum, Nummer und Betrag selbst aus
 - Differenzen ausgleichen: Fehlt in einem Beutel Geld, zählt man einfach weiter und trägt am Ende ein, was z. B. aus einer anderen Kasse ausgeglichen wurde
+- Automatische Verrechnung: Fehlt in einem Beutel ein Betrag und ist derselbe Betrag in einem anderen Beutel (z. B. am nächsten Tag) zu viel, erkennt die App das und vermerkt beide als „verrechnet“
+- Abschöpfungsbetrag darf als Minusbetrag (Z-Bericht) oder Plusbetrag (Entnahmebeleg) eingetragen werden
 - Zählen per Stückzahl: Scheine 100, 50, 20, 10, 5 €; Münzen 2 €, 1 €, 50, 20, 10, 5, 2, 1 ct
 - Pro Beutel und gesamt: Soll (Abschöpfung), Gezählt, Differenz; Warnung, wenn ein Z-Bericht doppelt eingetragen ist
 - Abschluss: Summe Geldtasche (Scheine) und Münzsack (Münzen) je Sorte
@@ -22,7 +24,7 @@ Eine kleine Web-App zum Zählen von Kassenbeuteln (Abschöpfung laut Z-Bericht +
 3. Scheine und Münzen zählen (Zahl eintippen oder mit − / + ändern).
 4. „Fertig, nächster Beutel“ öffnet den nächsten Beutel. Grün „stimmt“ heißt: keine Differenz.
 5. Fehlbeträge ausgleichen: Unter **Abschluss → „Differenzen ausgleichen“** stehen alle Beutel mit Differenz. Dort den ausgeglichenen Betrag eintragen (Knopf „= Differenz“ übernimmt ihn) und eine Bemerkung wie „aus Kasse 2 genommen“. Der Beutel steht dann auf „ausgeglichen“; im PDF erscheinen Differenz und Ausgleich.
-6. Am Ende „Beleg als PDF speichern“. Fehlen bei einem Beutel Angaben, fragt die App vorher nach. Am PC landet das PDF im Ordner Downloads, am Handy wird es über „Teilen“ angeboten (z. B. per Mail an dich).
+6. Am Ende „Beleg als PDF speichern“. Die Datei heißt z. B. `Pruefung Poststelle fuer Einzahlung 27.10.2026 bis 13.11.2026.pdf` (erstes bis letztes Kassendatum). Fehlen bei einem Beutel Angaben, fragt die App vorher nach. Am PC landet das PDF im Ordner Downloads, am Handy wird es über „Teilen“ angeboten (z. B. per Mail an dich).
 7. „Neu beginnen“ löscht alle Eingaben für die nächste Zählung.
 
 **Datenschutz:** Die Eingaben werden nur im Browser des jeweiligen Geräts gespeichert. Auch Fotos werden direkt auf dem Gerät ausgelesen und weder gespeichert noch hochgeladen. Sie werden nirgendwohin geschickt, auch nicht zu GitHub, und PC und Handy gleichen sich nicht ab. Wer die Browserdaten löscht, löscht auch die Eingaben – deshalb vorher den Beleg speichern.
@@ -59,4 +61,4 @@ Eine kleine Web-App zum Zählen von Kassenbeuteln (Abschöpfung laut Z-Bericht +
 | `vendor/tesseract/` | Texterkennung für Fotos ([Tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1, Apache-2.0, mit deutschen Sprachdaten); wird nur beim ersten Foto geladen |
 | `windows-paket/` | App ohne Service Worker, Installationsskript und Anleitung für Windows |
 
-Wenn `index.html` geändert wird, in `sw.js` die Versionsnummer (`kassenzaehler-v3`) erhöhen, damit installierte Apps die neue Fassung sicher laden.
+Wenn `index.html` geändert wird, in `sw.js` die Versionsnummer (`kassenzaehler-v4`) erhöhen, damit installierte Apps die neue Fassung sicher laden.

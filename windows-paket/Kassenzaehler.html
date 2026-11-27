@@ -110,6 +110,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input::-webkit
     <div class="grp" style="margin-top:0"><span>Differenzen ausgleichen</span><span class="num" id="t-aus"></span></div>
     <p class="hint" style="margin:4px 0 0">Fehlt in einem Beutel Geld (oder ist zu viel drin), einfach weiterzählen. Hier trägst du später ein, was ausgeglichen wurde, z. B. „aus Kasse 2 genommen“.</p>
     <div id="aus-list"></div>
+    <div id="verr-list"></div>
   </div>
   <div class="box">
     <div class="grp" style="margin-top:0"><span>Geldtasche (Scheine)</span><span class="num" id="t-notes"></span></div>
@@ -150,6 +151,9 @@ function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 let uid=Date.now();
 function newBag(n){return{id:'b'+(uid++),label:'Beutel '+n,kdate:'',zb:'',beleg:'',amount:'',aus:'',ausNote:'',counts:{}};}
 function bagKey(b){return b.kdate&&(b.zb||b.beleg)?b.kdate+'|'+b.zb+'|'+b.beleg:'';}
+const TITEL='Prüfung Poststelle für Einzahlung';
+function zeitraum(){const d=S.bags.map(b=>b.kdate).filter(Boolean).sort();
+  return d.length?(d[0]===d[d.length-1]?fmtDate(d[0]):fmtDate(d[0])+' bis '+fmtDate(d[d.length-1])):fmtDate(S.meta.date||today());}
 function fmtDate(d){return d?d.split('-').reverse().join('.'):'';}
 function bagTitle(b){const d=fmtDate(b.kdate),z=b.zb?'Z-Bericht '+b.zb:b.beleg?'Beleg '+b.beleg:'';return d&&z?d+' · '+z:(d||z||b.label||'Beutel');}
 
@@ -162,18 +166,28 @@ for(const b of S.bags){if(b.amount===undefined){const v=(b.receipts||[]).map(par
 delete S.meta.fil;delete S.meta.adr;for(const b of S.bags){b.beleg=b.beleg||'';b.aus=b.aus||'';b.ausNote=b.ausNote||'';}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 
-function bagCalc(b){const v=parseAmt(b.amount),av=parseAmt(b.aus);const bad=Number.isNaN(v)||Number.isNaN(av),any=v!==null&&!Number.isNaN(v);const soll=any?Math.abs(v):0;
+function calc0(b){const v=parseAmt(b.amount),av=parseAmt(b.aus);const bad=Number.isNaN(v)||Number.isNaN(av),any=v!==null&&!Number.isNaN(v);const soll=any?Math.abs(v):0;
   const aus=av===null||Number.isNaN(av)?0:av;
   let ist=0,notes=0,coins=0,cnt=0;
   for(const d of ALL){const n=+b.counts[d]||0;cnt+=n;ist+=n*d;if(d>=500)notes+=n*d;else coins+=n*d;}
   const raw=ist-soll,diff=raw+aus;
   const status=bad?'err':(!any&&!cnt)?'open':diff===0?(aus?'ausg':'ok'):'diff';
   return{soll,ist,aus,raw,diff,notes,coins,status,bad};}
+/* Fehlbetrag in einem Beutel und gleich hoher Überschuss in einem anderen (z. B. am nächsten Tag)
+   werden automatisch miteinander verrechnet */
+let mKey='',mMap={};
+function matchMap(){const cs=S.bags.map(b=>[b,calc0(b)]);const key=cs.map(([b,c])=>b.id+':'+c.status+':'+c.diff).join();
+  if(key===mKey)return mMap;mKey=key;mMap={};
+  const open=cs.filter(([,c])=>c.status==='diff');
+  for(let i=0;i<open.length;i++){const [bi,ci]=open[i];if(mMap[bi.id])continue;
+    for(let j=i+1;j<open.length;j++){const [bj,cj]=open[j];if(!mMap[bj.id]&&cj.diff===-ci.diff){mMap[bi.id]=bj.id;mMap[bj.id]=bi.id;break}}}
+  return mMap;}
+function bagCalc(b){const c=calc0(b);if(c.status==='diff'){const m=matchMap()[b.id];if(m){c.status='verr';c.partner=S.bags.find(x=>x.id===m);}}return c;}
 function totals(){const t={soll:0,ist:0,aus:0,notes:0,coins:0,counts:{}};for(const d of ALL)t.counts[d]=0;
   for(const b of S.bags){const c=bagCalc(b);t.soll+=c.soll;t.ist+=c.ist;t.aus+=c.aus;t.notes+=c.notes;t.coins+=c.coins;for(const d of ALL)t.counts[d]+=(+b.counts[d]||0);}
   t.diff=t.ist+t.aus-t.soll;return t;}
 function pill(c){if(c.status==='open')return'<span class="pill">offen</span>';if(c.status==='err')return'<span class="pill bad">Eingabe prüfen</span>';
-  if(c.status==='ok')return'<span class="pill ok">stimmt</span>';if(c.status==='ausg')return'<span class="pill ok">ausgeglichen</span>';return'<span class="pill bad">'+esc(signed(c.diff))+'</span>';}
+  if(c.status==='ok')return'<span class="pill ok">stimmt</span>';if(c.status==='ausg')return'<span class="pill ok">ausgeglichen</span>';if(c.status==='verr')return'<span class="pill ok">verrechnet</span>';return'<span class="pill bad">'+esc(signed(c.diff))+'</span>';}
 
 function rowHtml(b,d){const n=+b.counts[d]||0;return`<div class="row"><span class="d">${dname(d)}</span>
   <span class="step"><button type="button" data-step="-1" data-d="${d}" aria-label="${dname(d)} weniger">−</button>
@@ -212,7 +226,7 @@ function update(){
   for(const b of S.bags){const el=document.querySelector(`[data-bag="${b.id}"]`);if(!el)continue;const c=bagCalc(b);
     el.querySelector('[data-hs]').textContent=eur(c.ist);el.querySelector('[data-hp]').innerHTML=pill(c);
     const f=k=>el.querySelector(k);
-    if(f('[data-f1]')){f('[data-f1]').textContent=eur(c.soll);f('[data-f2]').textContent=eur(c.ist);f('[data-f3]').textContent=signed(c.raw);f('[data-fa]').textContent=c.raw&&!c.aus?'Differenz kannst du später unten bei „Differenzen ausgleichen“ eintragen.':c.aus?'Ausgleich '+signed(c.aus)+(b.ausNote?' ('+b.ausNote+')':'')+' → Differenz danach '+signed(c.diff):'';
+    if(f('[data-f1]')){f('[data-f1]').textContent=eur(c.soll);f('[data-f2]').textContent=eur(c.ist);f('[data-f3]').textContent=signed(c.raw);f('[data-fa]').textContent=c.status==='verr'?'Differenz '+signed(c.diff)+' wird automatisch mit „'+bagTitle(c.partner)+'“ ('+signed(-c.diff)+') verrechnet.':c.raw&&!c.aus?'Differenz kannst du später unten bei „Differenzen ausgleichen“ eintragen.':c.aus?'Ausgleich '+signed(c.aus)+(b.ausNote?' ('+b.ausNote+')':'')+' → Differenz danach '+signed(c.diff):'';
       const key=bagKey(b);f('[data-dup]').hidden=!(key&&S.bags.some(x=>x!==b&&bagKey(x)===key));
       f('[data-fn]').textContent=eur(c.notes);f('[data-fc]').textContent=eur(c.coins);
       for(const d of ALL){const n=+b.counts[d]||0;f(`[data-rs="${d}"]`).textContent=n?eur(n*d):'';}}}
@@ -225,7 +239,7 @@ function update(){
   updAus();save();}
 
 let ausIds='';
-function ausBags(){return S.bags.filter(b=>{const c=bagCalc(b);return c.status!=='open'&&(c.raw!==0||b.aus);});}
+function ausBags(){return S.bags.filter(b=>{const c=bagCalc(b);return c.status!=='open'&&c.status!=='verr'&&(c.raw!==0||b.aus);});}
 function renderAus(){const list=ausBags();ausIds=list.map(b=>b.id).join();
   $('aus-list').innerHTML=list.length?list.map(b=>`<div class="ausrow" data-ab="${b.id}"><div class="h"><span class="t">${esc(bagTitle(b))}</span>
       <span class="hint">gezählt minus Soll: <b class="num" data-araw></b></span><span data-ap></span></div>
@@ -237,6 +251,9 @@ function updAus(){if(ausBags().map(b=>b.id).join()!==ausIds)renderAus();
   for(const b of S.bags){const el=document.querySelector(`[data-ab="${b.id}"]`);if(!el)continue;const c=bagCalc(b);
     el.querySelector('[data-araw]').textContent=signed(c.raw);el.querySelector('[data-ap]').innerHTML=pill(c);
     el.querySelector('[data-aus]').classList.toggle('err',Number.isNaN(parseAmt(b.aus)));}
+  const done={};$('verr-list').innerHTML=S.bags.map(b=>{const c=bagCalc(b);if(c.status!=='verr'||done[b.id])return'';done[b.id]=done[c.partner.id]=1;
+    const neg=c.diff<0?b:c.partner,pos=c.diff<0?c.partner:b;
+    return`<div class="note ok">Automatisch verrechnet: In „${esc(bagTitle(neg))}“ fehlen ${esc(eur(Math.abs(c.diff)))}, in „${esc(bagTitle(pos))}“ ist derselbe Betrag zu viel.</div>`;}).join('');
   const t=totals();$('t-aus').textContent=t.aus?'Ausgleich '+signed(t.aus):'';}
 $('aus-list').addEventListener('input',e=>{const t=e.target,r=t.closest('[data-ab]');if(!r)return;const b=S.bags.find(x=>x.id===r.dataset.ab);if(!b)return;
   if(t.hasAttribute('data-aus'))b.aus=t.value;else if(t.hasAttribute('data-ausn'))b.ausNote=t.value;else return;
@@ -276,7 +293,7 @@ $('reset').addEventListener('click',()=>ask('Alle Eingaben löschen und neu begi
 function msg(t,kind){const m=$('msg');m.textContent=t;m.className='msg'+(t?' show '+(kind||'ok'):'');}
 
 /* ---------- PDF (ohne Bibliothek, Helvetica, WinAnsi) ---------- */
-function pdfEnc(s){let o='';for(const ch of String(s)){const c=ch.codePointAt(0);let b=c===0x20AC?0x80:c===0x2013?0x96:c===0x2212?0x2D:c===0x2014?0x97:c===0x2022?0x95:c<256?c:63;
+function pdfEnc(s){let o='';for(const ch of String(s)){const c=ch.codePointAt(0);let b=c===0x20AC?0x80:c===0x2013?0x96:c===0x2212?0x2D:c===0x2014?0x97:c===0x2022?0x95:c===0x201E?0x84:c===0x201C?0x93:c===0x201D?0x94:c===0x2018?0x91:c===0x2019?0x92:c<256?c:63;
   let x=String.fromCharCode(b);if(x==='\\'||x==='('||x===')')x='\\'+x;o+=x;}return o;}
 const NW={' ':278,',':278,'.':278,'-':333,'−':584,'+':584,'€':556,':':278,'(':333,')':333,'/':278,'i':222,'l':222,'t':278,'f':278,'r':333,'I':278,'j':222,'m':833,'w':722,'M':833,'W':944};
 function tw(s,size){let w=0;for(const ch of String(s))w+=NW[ch]||(ch>='A'&&ch<='Z'?667:556);return w*size/1000;}
@@ -292,8 +309,10 @@ function makePdf(){
   const dStr=S.meta.date?S.meta.date.split('-').reverse().join('.'):'';
   const tStr=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
   np();
-  T(50,y,'Zählprotokoll Bargeld',20,true);y-=24;
-  T(50,y,'Datum: '+dStr+'     Erstellt um: '+tStr+' Uhr',10);y-=14;
+  const zr=zeitraum();
+  T(50,y,TITEL,18,true);y-=22;
+  T(50,y,'Zeitraum (Kassendaten): '+zr,11,true);y-=16;
+  T(50,y,'Gezählt am: '+dStr+'     Erstellt um: '+tStr+' Uhr',10);y-=14;
   T(50,y,'Gezählt von: '+(S.meta.name||''),10);y-=14;
   T(50,y,'Filiale: '+FILIALE+'   '+ADRESSE,10);y-=14;
   if(S.meta.note){T(50,y,'Kuvert / Bemerkung: '+S.meta.note,10);y-=14;}
@@ -315,10 +334,11 @@ function makePdf(){
     const recLine='Kassendatum: '+(fmtDate(b.kdate)||'–')+'   Z-Bericht: '+(b.zb||'–')+(b.beleg?'   Beleg: '+b.beleg:'')+'   Abschöpfung laut Quittung: '+(c.status==='open'||parseAmt(b.amount)===null?'nicht eingetragen':eur(c.soll));
     const st=ALL.filter(d=>+b.counts[d]).map(d=>b.counts[d]+' × '+dname(d)).join(', ')||'nichts gezählt';
     const l1=wrap(recLine,495,9.5),l2=wrap('Stückelung: '+st,495,9.5);
-    const la=c.aus?wrap('Differenz beim Zählen '+signed(c.raw)+', ausgeglichen '+signed(c.aus)+(b.ausNote?' – '+b.ausNote:''),495,9.5):[];
+    const la=c.status==='verr'?wrap('Differenz '+signed(c.diff)+' – verrechnet mit Beutel '+(S.bags.indexOf(c.partner)+1)+'. „'+bagTitle(c.partner)+'“ ('+signed(-c.diff)+')',495,9.5)
+      :c.aus?wrap('Differenz beim Zählen '+signed(c.raw)+', ausgeglichen '+signed(c.aus)+(b.ausNote?' – '+b.ausNote:''),495,9.5):[];
     need(34+(l1.length+l2.length+la.length)*12);
     T(50,y,(i+1)+'. '+bagTitle(b),11,true);
-    R(545,y,c.status==='ok'?'stimmt':c.status==='ausg'?'ausgeglichen':c.status==='open'?'leer':'Differenz '+signed(c.diff),10,true);y-=14;
+    R(545,y,c.status==='ok'?'stimmt':c.status==='ausg'?'ausgeglichen':c.status==='verr'?'verrechnet':c.status==='open'?'leer':'Differenz '+signed(c.diff),10,true);y-=14;
     for(const l of l1){T(62,y,l,9.5);y-=12;}
     T(62,y,'Gezählt: '+eur(c.ist)+'   (Scheine '+eur(c.notes)+', Münzen '+eur(c.coins)+')',9.5);y-=12;
     for(const l of l2){T(62,y,l,9.5);y-=12;}
@@ -329,7 +349,7 @@ function makePdf(){
   T(50,y+6,S.meta.name||'',10);L(50,y,270,0.7);L(325,y,545,0.7);y-=12;
   T(50,y,'Gezählt: Name, Unterschrift',8.5);T(325,y,'Geprüft / übernommen: Name, Unterschrift',8.5);
 
-  const n=pages.length;pages.forEach((p,i)=>{p.push(`BT /F1 8 Tf 50 30 Td (${pdfEnc('Zählprotokoll '+dStr)}) Tj ET`);
+  const n=pages.length;pages.forEach((p,i)=>{p.push(`BT /F1 8 Tf 50 30 Td (${pdfEnc(TITEL+' '+zr)}) Tj ET`);
     const s='Seite '+(i+1)+' von '+n;p.push(`BT /F1 8 Tf ${(545-tw(s,8)).toFixed(2)} 30 Td (${pdfEnc(s)}) Tj ET`);});
 
   const objs=[];const kids=pages.map((_,i)=>(5+2*i)+' 0 R').join(' ');
@@ -355,10 +375,10 @@ $('pdf').addEventListener('click',async()=>{
   const probs=[miss?`Bei ${miss} ${miss===1?'Beutel fehlen':'Beuteln fehlen'} Kassendatum, Nummer oder Abschöpfungsbetrag.`:'',
     open?`Bei ${open} ${open===1?'Beutel ist':'Beuteln ist'} noch eine Differenz offen.`:''].filter(Boolean);
   if(probs.length&&!await new Promise(res=>ask(probs.join(' ')+' Trotzdem speichern?',()=>res(true),()=>res(false))))return;
-  const bytes=makePdf();const fname='Zaehlprotokoll_'+(S.meta.date||today())+'.pdf';
+  const bytes=makePdf();const fname=(TITEL+' '+zeitraum()).replace(/ü/g,'ue').replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ß/g,'ss')+'.pdf';
   const file=new File([bytes],fname,{type:'application/pdf'});
   if(navigator.canShare&&navigator.canShare({files:[file]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){
-    try{await navigator.share({files:[file],title:'Zählprotokoll'});msg('PDF erstellt und geteilt.');return}catch(e){if(e&&e.name==='AbortError'){msg('Teilen abgebrochen.','bad');return}}}
+    try{await navigator.share({files:[file],title:TITEL});msg('PDF erstellt und geteilt.');return}catch(e){if(e&&e.name==='AbortError'){msg('Teilen abgebrochen.','bad');return}}}
   const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),4000);
   msg('PDF „'+fname+'“ wurde gespeichert (Ordner Downloads). Du kannst es jetzt per Mail an dich schicken.');});
