@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b10">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Kassenbeutel zählen</title>
+<style>
+/*
+VOICE: ruhig, sachlich, wie ein gutes Kassenbuch
+IDEA: der Zählzettel einer Kasse – Zeilen pro Sorte, Summe unten, Unterschrift
+PICTURE: das Zählformular selbst, oben die große Differenz-Anzeige
+COLOUR and TYPE: weiß, Tinte #0b0b10, Signalgrün #00a862 für "stimmt", Rot für Differenz; Systemschrift, Ziffern tabellarisch
+LAYOUT: eine Spalte, Beutel als aufklappbare Karten, Abschluss unten
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e0f12);--ink:light-dark(#0b0b10,#f2f3f5);--mute:light-dark(#5b5f69,#a3a8b3);
+--line:light-dark(#e3e5e9,#2a2d33);--card:light-dark(#f6f7f8,#16181c);--ok:light-dark(#00a862,#2fd08a);
+--okbg:light-dark(#eafaf2,#0f2a1d);--bad:light-dark(#c62828,#ff6b6b);--badbg:light-dark(#fdecec,#3a1515);--acc:light-dark(#0b0b10,#f2f3f5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip}
+.num,input.n{font-variant-numeric:tabular-nums}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(4vw,14px) 120px}
+h1{font-size:28px;line-height:1.1;margin:8px 0 4px}
+h2{font-size:20px;margin:28px 0 10px}
+p.sub{color:var(--mute);margin:0 0 16px}
+label{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+input{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+input:focus-visible,button:focus-visible{outline:3px solid var(--ok);outline-offset:1px}
+button{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;cursor:pointer}
+button.pri{background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:600}
+button.ghost{background:none}
+button.del{color:var(--bad);background:none}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);margin:16px calc(-1*max(4vw,14px)) 0;padding:10px max(4vw,14px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bar div{font-size:13px;color:var(--mute)}
+.bar b{display:block;font-size:clamp(17px,4.5vw,24px);color:var(--ink);white-space:nowrap}
+.bar .ok b{color:var(--ok)}.bar .bad b{color:var(--bad)}
+.bag{border:1px solid var(--line);border-radius:14px;margin:12px 0;background:var(--card);overflow:hidden}
+.bag>header{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;min-height:56px}
+.bag>header .t{flex:1;font-weight:600}
+.bag>header .s{color:var(--mute);font-size:14px;white-space:nowrap}
+.pill{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap;background:var(--line);color:var(--mute)}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.bad{background:var(--badbg);color:var(--bad)}
+.body{padding:4px 14px 16px;background:var(--bg);border-top:1px solid var(--line)}
+.rec{display:flex;gap:8px;margin-bottom:8px}
+.rec input{flex:1}
+.grp{margin-top:18px;font-weight:600;display:flex;justify-content:space-between}
+.row{display:grid;grid-template-columns:4.2em auto minmax(0,1fr);align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}
+.row .d{font-weight:600;white-space:nowrap}
+.row .sum{text-align:right;color:var(--mute);white-space:nowrap}
+.step{display:flex;align-items:center}
+.step button{width:44px;padding:0;font-size:22px;line-height:1}
+.step input{width:64px;text-align:center;margin:0 6px;padding:8px 4px}
+.foot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px;padding:12px;border-radius:10px;background:var(--card)}
+.foot div{font-size:13px;color:var(--mute)}.foot b{display:block;font-size:17px;color:var(--ink);white-space:nowrap}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
+td.r,th.r{text-align:right;white-space:nowrap}
+tr.tot td{font-weight:700;border-bottom:2px solid var(--ink)}
+.box{border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.msg{margin-top:12px;padding:10px 12px;border-radius:10px;display:none}
+.msg.show{display:block}.msg.ok{background:var(--okbg);color:var(--ok)}.msg.bad{background:var(--badbg);color:var(--bad)}
+.ovl{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:20}
+.ovl.show{display:flex}
+.dlg{background:var(--bg);border-radius:14px;padding:18px;max-width:380px;width:100%}
+.dlg p{margin:0 0 14px}
+.empty{color:var(--mute);padding:14px 0}
+input.err{border-color:var(--bad)}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+@media (prefers-reduced-motion:no-preference){.bag{transition:box-shadow .2s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kassenbeutel zählen</h1>
+  <p class="sub">Pro Beutel Quittungsbeträge eintragen, Scheine und Münzen zählen, am Ende den Beleg als PDF speichern. Die Eingaben bleiben gespeichert, bis du „Neu beginnen“ drückst.</p>
+
+  <div class="meta">
+    <div><label for="m-date">Datum</label><input id="m-date" type="date"></div>
+    <div><label for="m-name">Gezählt von</label><input id="m-name" type="text" autocomplete="name" placeholder="Vor- und Nachname"></div>
+    <div><label for="m-note">Kuvert / Bemerkung</label><input id="m-note" type="text" placeholder="z. B. Kuvert Nr. 12"></div>
+  </div>
+
+  <div class="bar" id="bar">
+    <div>Laut Quittungen<b class="num" id="b-soll">0,00 €</b></div>
+    <div>Gezählt<b class="num" id="b-ist">0,00 €</b></div>
+    <div id="b-dwrap">Differenz<b class="num" id="b-diff">0,00 €</b></div>
+  </div>
+
+  <h2>Beutel</h2>
+  <div id="bags"></div>
+  <button class="pri" id="add-bag">+ Beutel hinzufügen</button>
+
+  <h2>Abschluss</h2>
+  <div class="box">
+    <div class="grp" style="margin-top:0"><span>Geldtasche (Scheine)</span><span class="num" id="t-notes"></span></div>
+    <table><tbody id="tb-notes"></tbody></table>
+    <div class="grp"><span>Münzsack (Münzen)</span><span class="num" id="t-coins"></span></div>
+    <table><tbody id="tb-coins"></tbody></table>
+  </div>
+  <div class="acts">
+    <button class="pri" id="pdf">Beleg als PDF speichern</button>
+    <button class="ghost" id="reset">Neu beginnen</button>
+  </div>
+  <div class="msg" id="msg" role="status"></div>
+</div>
+
+<div class="ovl" id="ovl"><div class="dlg"><p id="ovl-t"></p><div class="acts"><button class="pri" id="ovl-y">Ja</button><button id="ovl-n">Abbrechen</button></div></div></div>
+
+<script>
+{
+const NOTES=[10000,5000,2000,1000,500];
+const COINS=[200,100,50,20,10,5,2,1];
+const ALL=[...NOTES,...COINS];
+const KEY='kassenbeutel-v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function eur(c){const neg=c<0;c=Math.abs(Math.round(c));const e=Math.floor(c/100),ct=String(c%100).padStart(2,'0');
+  return (neg?'−':'')+String(e).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+','+ct+' €';}
+function signed(c){return c>0?'+'+eur(c):eur(c);}
+function dname(c){return c>=100?(c/100)+' €':c+' ct';}
+function parseAmt(s){s=String(s||'').replace(/[\s€]/g,'');if(!s)return null;
+  if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(!/\.\d{1,2}$/.test(s))s=s.replace(/\./g,'');
+  if(!/^-?\d*\.?\d*$/.test(s)||s==='.'||s==='-')return NaN;const v=Math.round(parseFloat(s)*100);return isNaN(v)?NaN:v;}
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+let uid=Date.now();
+function newBag(n){return{id:'b'+(uid++),label:'Beutel '+n,receipts:[''],counts:{}};}
+
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY));}catch(e){S=null}
+if(!S||!Array.isArray(S.bags)){S={meta:{date:today(),name:'',note:''},bags:[newBag(1)],open:null};S.open=S.bags[0].id;}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+
+function bagCalc(b){let soll=0,bad=false,any=false;
+  for(const r of b.receipts){const v=parseAmt(r);if(v===null)continue;if(isNaN(v)){bad=true;continue}soll+=v;any=true;}
+  let ist=0,notes=0,coins=0,cnt=0;
+  for(const d of ALL){const n=+b.counts[d]||0;cnt+=n;ist+=n*d;if(d>=500)notes+=n*d;else coins+=n*d;}
+  const diff=ist-soll;
+  const status=bad?'err':(!any&&!cnt)?'open':diff===0?'ok':'diff';
+  return{soll,ist,diff,notes,coins,status,bad};}
+function totals(){const t={soll:0,ist:0,notes:0,coins:0,counts:{}};for(const d of ALL)t.counts[d]=0;
+  for(const b of S.bags){const c=bagCalc(b);t.soll+=c.soll;t.ist+=c.ist;t.notes+=c.notes;t.coins+=c.coins;for(const d of ALL)t.counts[d]+=(+b.counts[d]||0);}
+  t.diff=t.ist-t.soll;return t;}
+function pill(c){if(c.status==='open')return'<span class="pill">offen</span>';if(c.status==='err')return'<span class="pill bad">Eingabe prüfen</span>';
+  if(c.status==='ok')return'<span class="pill ok">stimmt</span>';return'<span class="pill bad">'+esc(signed(c.diff))+'</span>';}
+
+function rowHtml(b,d){const n=+b.counts[d]||0;return`<div class="row"><span class="d">${dname(d)}</span>
+  <span class="step"><button type="button" data-step="-1" data-d="${d}" aria-label="${dname(d)} weniger">−</button>
+  <input class="n" type="number" inputmode="numeric" min="0" step="1" data-cnt="${d}" value="${n||''}" placeholder="0" aria-label="Anzahl ${dname(d)}">
+  <button type="button" data-step="1" data-d="${d}" aria-label="${dname(d)} mehr">+</button></span>
+  <span class="sum num" data-rs="${d}">${n?eur(n*d):''}</span></div>`;}
+
+function render(){
+  $('m-date').value=S.meta.date||'';$('m-name').value=S.meta.name||'';$('m-note').value=S.meta.note||'';
+  $('bags').innerHTML=S.bags.length?S.bags.map(b=>{const c=bagCalc(b),open=S.open===b.id;
+    return`<section class="bag" data-bag="${b.id}"><header data-toggle="${b.id}" aria-expanded="${open}">
+      <span class="t">${esc(b.label||'Beutel')}</span><span class="s num" data-hs>${eur(c.ist)}</span><span data-hp>${pill(c)}</span></header>
+      ${open?`<div class="body">
+        <label style="margin-top:12px" for="lb-${b.id}">Bezeichnung</label><input id="lb-${b.id}" data-label value="${esc(b.label)}">
+        <div class="grp"><span>Quittungen</span><span class="num" data-fsoll>${eur(c.soll)}</span></div>
+        ${b.receipts.map((r,i)=>`<div class="rec"><input class="n${isNaN(parseAmt(r))?' err':''}" inputmode="decimal" data-rec="${i}" value="${esc(r)}" placeholder="Betrag, z. B. 12,50" aria-label="Quittung ${i+1}">
+          ${b.receipts.length>1?`<button type="button" class="del" data-delrec="${i}" aria-label="Quittung entfernen">✕</button>`:''}</div>`).join('')}
+        <button type="button" class="ghost" data-addrec>+ weitere Quittung</button>
+        <div class="grp"><span>Scheine</span><span class="num" data-fn>${eur(c.notes)}</span></div>
+        ${NOTES.map(d=>rowHtml(b,d)).join('')}
+        <div class="grp"><span>Münzen</span><span class="num" data-fc>${eur(c.coins)}</span></div>
+        ${COINS.map(d=>rowHtml(b,d)).join('')}
+        <div class="foot"><div>Quittungen<b class="num" data-f1>${eur(c.soll)}</b></div><div>Gezählt<b class="num" data-f2>${eur(c.ist)}</b></div><div>Differenz<b class="num" data-f3>${signed(c.diff)}</b></div></div>
+        <div class="acts"><button type="button" class="pri" data-done>Fertig, nächster Beutel</button><button type="button" class="del" data-delbag>Beutel löschen</button></div>
+      </div>`:''}</section>`;}).join(''):'<p class="empty">Noch kein Beutel. Leg los mit „Beutel hinzufügen“.</p>';
+  update();}
+
+function update(){
+  for(const b of S.bags){const el=document.querySelector(`[data-bag="${b.id}"]`);if(!el)continue;const c=bagCalc(b);
+    el.querySelector('[data-hs]').textContent=eur(c.ist);el.querySelector('[data-hp]').innerHTML=pill(c);
+    const f=k=>el.querySelector(k);
+    if(f('[data-f1]')){f('[data-f1]').textContent=eur(c.soll);f('[data-f2]').textContent=eur(c.ist);f('[data-f3]').textContent=signed(c.diff);
+      f('[data-fsoll]').textContent=eur(c.soll);f('[data-fn]').textContent=eur(c.notes);f('[data-fc]').textContent=eur(c.coins);
+      for(const d of ALL){const n=+b.counts[d]||0;f(`[data-rs="${d}"]`).textContent=n?eur(n*d):'';}}}
+  const t=totals();
+  $('b-soll').textContent=eur(t.soll);$('b-ist').textContent=eur(t.ist);$('b-diff').textContent=signed(t.diff);
+  $('b-dwrap').className=(t.soll||t.ist)?(t.diff===0?'ok':'bad'):'';
+  const tb=(list,el,sum,tot)=>{$(el).innerHTML=list.map(d=>`<tr><td>${dname(d)}</td><td class="r num">${t.counts[d]} Stück</td><td class="r num">${eur(t.counts[d]*d)}</td></tr>`).join('')+
+    `<tr class="tot"><td>Summe</td><td></td><td class="r num">${eur(sum)}</td></tr>`;$(tot).textContent=eur(sum);};
+  tb(NOTES,'tb-notes',t.notes,'t-notes');tb(COINS,'tb-coins',t.coins,'t-coins');
+  save();}
+
+function bagOf(el){const s=el.closest('[data-bag]');return s&&S.bags.find(b=>b.id===s.dataset.bag);}
+function setCount(b,d,v){v=Math.max(0,Math.floor(+v||0));if(v)b.counts[d]=v;else delete b.counts[d];}
+
+$('bags').addEventListener('input',e=>{const t=e.target,b=bagOf(t);if(!b)return;
+  if(t.dataset.cnt){setCount(b,t.dataset.cnt,t.value);}
+  else if(t.dataset.rec!==undefined){b.receipts[+t.dataset.rec]=t.value;t.classList.toggle('err',isNaN(parseAmt(t.value)));}
+  else if(t.hasAttribute('data-label')){b.label=t.value;t.closest('.bag').querySelector('.t').textContent=t.value||'Beutel';}
+  update();});
+$('bags').addEventListener('click',e=>{const t=e.target.closest('button,header');if(!t)return;const b=bagOf(t);if(!b)return;
+  if(t.dataset.toggle){S.open=S.open===b.id?null:b.id;render();return}
+  if(t.dataset.step){const d=t.dataset.d;setCount(b,d,(+b.counts[d]||0)+(+t.dataset.step));
+    const inp=t.parentNode.querySelector('input');inp.value=b.counts[d]||'';update();return}
+  if(t.hasAttribute('data-addrec')){b.receipts.push('');render();const r=document.querySelectorAll(`[data-bag="${b.id}"] [data-rec]`);r[r.length-1].focus();return}
+  if(t.dataset.delrec!==undefined){b.receipts.splice(+t.dataset.delrec,1);render();return}
+  if(t.hasAttribute('data-done')){const i=S.bags.indexOf(b);if(i===S.bags.length-1){const nb=newBag(S.bags.length+1);S.bags.push(nb);S.open=nb.id;}else S.open=S.bags[i+1].id;
+    render();const el=document.querySelector(`[data-bag="${S.open}"]`);if(el){el.scrollIntoView({block:'start'});const r=el.querySelector('[data-rec]');r&&r.focus({preventScroll:true});}return}
+  if(t.hasAttribute('data-delbag')){ask(`„${b.label}“ wirklich löschen?`,()=>{S.bags=S.bags.filter(x=>x!==b);S.open=null;render();});}});
+$('add-bag').addEventListener('click',()=>{const nb=newBag(S.bags.length+1);S.bags.push(nb);S.open=nb.id;render();
+  const el=document.querySelector(`[data-bag="${nb.id}"]`);el.scrollIntoView({block:'start'});el.querySelector('[data-rec]').focus({preventScroll:true});});
+for(const k of['date','name','note'])$('m-'+k).addEventListener('input',e=>{S.meta[k]=e.target.value;save();});
+
+let onYes=null;
+function ask(text,fn){$('ovl-t').textContent=text;onYes=fn;$('ovl').classList.add('show');$('ovl-y').focus();}
+$('ovl-y').addEventListener('click',()=>{$('ovl').classList.remove('show');onYes&&onYes();onYes=null;});
+$('ovl-n').addEventListener('click',()=>{$('ovl').classList.remove('show');onYes=null;});
+$('reset').addEventListener('click',()=>ask('Alle Eingaben löschen und neu beginnen? Speichere vorher den Beleg.',()=>{
+  const name=S.meta.name;S={meta:{date:today(),name,note:''},bags:[newBag(1)],open:null};S.open=S.bags[0].id;render();msg('');}));
+
+function msg(t,kind){const m=$('msg');m.textContent=t;m.className='msg'+(t?' show '+(kind||'ok'):'');}
+
+/* ---------- PDF (ohne Bibliothek, Helvetica, WinAnsi) ---------- */
+function pdfEnc(s){let o='';for(const ch of String(s)){const c=ch.codePointAt(0);let b=c===0x20AC?0x80:c===0x2013?0x96:c===0x2212?0x2D:c===0x2014?0x97:c===0x2022?0x95:c<256?c:63;
+  let x=String.fromCharCode(b);if(x==='\\'||x==='('||x===')')x='\\'+x;o+=x;}return o;}
+const NW={' ':278,',':278,'.':278,'-':333,'−':584,'+':584,'€':556,':':278,'(':333,')':333,'/':278,'i':222,'l':222,'t':278,'f':278,'r':333,'I':278,'j':222,'m':833,'w':722,'M':833,'W':944};
+function tw(s,size){let w=0;for(const ch of String(s))w+=NW[ch]||(ch>='A'&&ch<='Z'?667:556);return w*size/1000;}
+function makePdf(){
+  const pages=[];let ops=[],y=0;
+  const np=()=>{ops=[];pages.push(ops);y=800;};
+  const T=(x,yy,s,sz,b)=>ops.push(`BT /${b?'F2':'F1'} ${sz} Tf ${x.toFixed(2)} ${yy.toFixed(2)} Td (${pdfEnc(s)}) Tj ET`);
+  const R=(xr,yy,s,sz,b)=>T(xr-tw(s,sz),yy,s,sz,b);
+  const L=(x1,yy,x2,w)=>ops.push(`${w||0.5} w ${x1} ${yy.toFixed(2)} m ${x2} ${yy.toFixed(2)} l S`);
+  const need=h=>{if(y-h<60)np();};
+  const wrap=(s,max,sz)=>{const out=[];let cur='';for(const w of s.split(' ')){const t=cur?cur+' '+w:w;if(tw(t,sz)>max&&cur){out.push(cur);cur=w}else cur=t}if(cur)out.push(cur);return out;};
+  const t=totals();const now=new Date();
+  const dStr=S.meta.date?S.meta.date.split('-').reverse().join('.'):'';
+  const tStr=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  np();
+  T(50,y,'Zählprotokoll Bargeld',20,true);y-=24;
+  T(50,y,'Datum: '+dStr+'     Erstellt um: '+tStr+' Uhr',10);y-=14;
+  T(50,y,'Gezählt von: '+(S.meta.name||''),10);y-=14;
+  if(S.meta.note){T(50,y,'Kuvert / Bemerkung: '+S.meta.note,10);y-=14;}
+  T(50,y,'Anzahl Beutel: '+S.bags.length,10);y-=10;L(50,y,545,1);y-=24;
+
+  T(50,y,'Ergebnis',13,true);y-=18;
+  for(const [a,v,b] of [['Summe laut Quittungen',eur(t.soll)],['Gezählt gesamt',eur(t.ist)],['Differenz',signed(t.diff),true]]){T(50,y,a,11,b);R(545,y,v,11,b);y-=15;}
+  T(50,y,t.diff===0?'Gezählter Betrag stimmt mit den Quittungen überein.':'Achtung: Gezählter Betrag weicht von den Quittungen ab.',10,true);y-=26;
+
+  const table=(title,list,sum)=>{need(40+list.length*14);T(50,y,title,13,true);y-=6;L(50,y,545);y-=13;
+    T(50,y,'Sorte',9,true);R(330,y,'Stück',9,true);R(545,y,'Betrag',9,true);y-=4;L(50,y,545);y-=13;
+    for(const d of list){T(50,y,dname(d),10);R(330,y,String(t.counts[d]),10);R(545,y,eur(t.counts[d]*d),10);y-=14;}
+    y+=4;L(50,y,545,1);y-=13;T(50,y,'Summe',11,true);R(545,y,eur(sum),11,true);y-=26;};
+  table('Geldtasche (Scheine)',NOTES,t.notes);
+  table('Münzsack (Münzen)',COINS,t.coins);
+
+  need(40);T(50,y,'Beutel im Einzelnen',13,true);y-=6;L(50,y,545);y-=16;
+  S.bags.forEach((b,i)=>{const c=bagCalc(b);
+    const recs=b.receipts.map(parseAmt).filter(v=>v!==null&&!isNaN(v));
+    const recLine='Quittungen: '+(recs.length?recs.map(eur).join(' + ')+(recs.length>1?' = '+eur(c.soll):''):'keine');
+    const st=ALL.filter(d=>+b.counts[d]).map(d=>b.counts[d]+' × '+dname(d)).join(', ')||'nichts gezählt';
+    const l1=wrap(recLine,495,9.5),l2=wrap('Stückelung: '+st,495,9.5);
+    need(34+(l1.length+l2.length)*12);
+    T(50,y,(i+1)+'. '+(b.label||'Beutel'),11,true);
+    R(545,y,c.status==='ok'?'stimmt':c.status==='open'?'leer':'Differenz '+signed(c.diff),10,true);y-=14;
+    for(const l of l1){T(62,y,l,9.5);y-=12;}
+    T(62,y,'Gezählt: '+eur(c.ist)+'   (Scheine '+eur(c.notes)+', Münzen '+eur(c.coins)+')',9.5);y-=12;
+    for(const l of l2){T(62,y,l,9.5);y-=12;}
+    y-=8;});
+
+  need(70);y-=30;
+  T(50,y+6,S.meta.name||'',10);L(50,y,270,0.7);L(325,y,545,0.7);y-=12;
+  T(50,y,'Gezählt: Name, Unterschrift',8.5);T(325,y,'Geprüft / übernommen: Name, Unterschrift',8.5);
+
+  const n=pages.length;pages.forEach((p,i)=>{p.push(`BT /F1 8 Tf 50 30 Td (${pdfEnc('Zählprotokoll '+dStr)}) Tj ET`);
+    const s='Seite '+(i+1)+' von '+n;p.push(`BT /F1 8 Tf ${(545-tw(s,8)).toFixed(2)} 30 Td (${pdfEnc(s)}) Tj ET`);});
+
+  const objs=[];const kids=pages.map((_,i)=>(5+2*i)+' 0 R').join(' ');
+  objs[1]='<< /Type /Catalog /Pages 2 0 R >>';
+  objs[2]=`<< /Type /Pages /Kids [${kids}] /Count ${n} >>`;
+  objs[3]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  objs[4]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+  pages.forEach((p,i)=>{const c=p.join('\n');
+    objs[5+2*i]=`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6+2*i} 0 R >>`;
+    objs[6+2*i]=`<< /Length ${c.length} >>\nstream\n${c}\nendstream`;});
+  let out='%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';const off=[];
+  for(let i=1;i<objs.length;i++){off[i]=out.length;out+=`${i} 0 obj\n${objs[i]}\nendobj\n`;}
+  const x=out.length;out+=`xref\n0 ${objs.length}\n0000000000 65535 f \n`;
+  for(let i=1;i<objs.length;i++)out+=String(off[i]).padStart(10,'0')+' 00000 n \n';
+  out+=`trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  const bytes=new Uint8Array(out.length);for(let i=0;i<out.length;i++)bytes[i]=out.charCodeAt(i)&255;return bytes;}
+
+$('pdf').addEventListener('click',async()=>{
+  if(!S.meta.name.trim()){msg('Bitte trag oben bei „Gezählt von“ deinen Namen ein.','bad');$('m-name').focus();return}
+  if(S.bags.some(b=>bagCalc(b).bad)){msg('Mindestens eine Quittung hat einen ungültigen Betrag (rot markiert). Bitte prüfen.','bad');return}
+  const bytes=makePdf();const fname='Zaehlprotokoll_'+(S.meta.date||today())+'.pdf';
+  const file=new File([bytes],fname,{type:'application/pdf'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){
+    try{await navigator.share({files:[file],title:'Zählprotokoll'});msg('PDF erstellt und geteilt.');return}catch(e){if(e&&e.name==='AbortError'){msg('Teilen abgebrochen.','bad');return}}}
+  const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+  msg('PDF „'+fname+'“ wurde gespeichert (Ordner Downloads). Du kannst es jetzt per Mail an dich schicken.');});
+
+window.__kz={makePdf,bagCalc,totals,parseAmt,eur,get S(){return S},set S(v){S=v}};
+render();
+}
+</script>
+<script>
+/* Service Worker nur bei http(s), nicht beim Öffnen als lokale Datei */
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
+</script>
+</body>
+</html>

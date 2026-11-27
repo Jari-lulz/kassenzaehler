@@ -1,0 +1,16 @@
+{
+  "name": "Kassenzähler",
+  "short_name": "Kassenzähler",
+  "description": "Kassenbeutel zählen: Quittungen, Scheine und Münzen, Beleg als PDF.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#0b0b10",
+  "background_color": "#ffffff",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

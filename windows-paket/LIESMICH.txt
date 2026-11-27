@@ -1,0 +1,34 @@
+Kassenzähler – Windows-Paket
+============================
+
+Was ist das?
+Eine kleine App zum Zählen von Kassenbeuteln (Quittungen, Scheine, Münzen)
+mit Beleg als PDF. Sie läuft komplett offline im Browser.
+
+Installieren
+1. Den ganzen Ordner entpacken (nicht direkt aus der ZIP-Datei starten).
+2. Doppelklick auf "Installieren.cmd".
+   Falls Windows warnt ("Der Computer wurde durch Windows geschützt"):
+   "Weitere Informationen" und dann "Trotzdem ausführen" wählen.
+3. Fertig. Auf dem Desktop liegt jetzt die Verknüpfung "Kassenzähler".
+
+Was das Skript macht
+- Es kopiert Kassenzaehler.html nach %LOCALAPPDATA%\Kassenzaehler
+  (also C:\Users\<Ihr Name>\AppData\Local\Kassenzaehler).
+- Es legt auf dem Desktop eine Verknüpfung an, die die App in Microsoft Edge
+  im App-Modus öffnet (eigenes Fenster ohne Adressleiste).
+- Ist Edge nicht vorhanden, öffnet die Verknüpfung die HTML-Datei im
+  Standardbrowser.
+- Es braucht keine Admin-Rechte und ändert nichts in der Registry.
+
+Ohne Installation
+Kassenzaehler.html einfach per Doppelklick öffnen. Das genügt auch.
+
+Wichtig zu den Daten
+Die Eingaben werden nur im Browser auf diesem Rechner gespeichert, bis man
+"Neu beginnen" drückt. Wer die Browserdaten löscht, löscht auch die Eingaben.
+Den Beleg deshalb immer vorher als PDF speichern.
+
+Deinstallieren
+Die Desktop-Verknüpfung löschen und den Ordner
+%LOCALAPPDATA%\Kassenzaehler löschen.
