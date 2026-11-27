@@ -11,6 +11,8 @@ Eine kleine Web-App zum Zählen von Kassenbeuteln (Abschöpfung laut Z-Bericht +
 - Optional: Foto der Quittung (Z-Bericht oder Entnahmebeleg) – die App liest Datum, Nummer und Betrag selbst aus
 - Differenzen ausgleichen: Fehlt in einem Beutel Geld, zählt man einfach weiter und trägt am Ende ein, was z. B. aus einer anderen Kasse ausgeglichen wurde
 - Automatische Verrechnung: Fehlt in einem Beutel ein Betrag und ist derselbe Betrag in einem anderen Beutel (z. B. am nächsten Tag) zu viel, erkennt die App das und vermerkt beide als „verrechnet“
+- Tage ohne Einnahme: Haken „Keine Einnahme“ setzen, nur das Kassendatum eintragen – nichts zu zählen (Foto eines Z-Berichts mit 0,00 € setzt den Haken automatisch)
+- Zwischenspeichern: Alles wird laufend im Browser gespeichert; der Knopf „Zwischenspeichern“ bestätigt das sichtbar. Beim nächsten Öffnen geht es genau dort weiter. Nach dem PDF fragt die App, ob die Eingaben gelöscht werden sollen
 - Abschöpfungsbetrag darf als Minusbetrag (Z-Bericht) oder Plusbetrag (Entnahmebeleg) eingetragen werden
 - Zählen per Stückzahl: Scheine 100, 50, 20, 10, 5 €; Münzen 2 €, 1 €, 50, 20, 10, 5, 2, 1 ct
 - Pro Beutel und gesamt: Soll (Abschöpfung), Gezählt, Differenz; Warnung, wenn ein Z-Bericht doppelt eingetragen ist
@@ -61,4 +63,4 @@ Eine kleine Web-App zum Zählen von Kassenbeuteln (Abschöpfung laut Z-Bericht +
 | `vendor/tesseract/` | Texterkennung für Fotos ([Tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1, Apache-2.0, mit deutschen Sprachdaten); wird nur beim ersten Foto geladen |
 | `windows-paket/` | App ohne Service Worker, Installationsskript und Anleitung für Windows |
 
-Wenn `index.html` geändert wird, in `sw.js` die Versionsnummer (`kassenzaehler-v5`) erhöhen, damit installierte Apps die neue Fassung sicher laden.
+Wenn `index.html` geändert wird, in `sw.js` die Versionsnummer (`kassenzaehler-v6`) erhöhen, damit installierte Apps die neue Fassung sicher laden.
