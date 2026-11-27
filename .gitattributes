@@ -1,4 +1,5 @@
 * text=auto
-*.cmd text eol=crlf
-*.txt text eol=crlf
+windows-paket/*.cmd text eol=crlf
+windows-paket/*.txt text eol=crlf
 *.png binary
+*.gz binary

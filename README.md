@@ -1,27 +1,29 @@
 # Kassenzähler
 
-Eine kleine Web-App zum Zählen von Kassenbeuteln (Quittungen + Bargeld). Sie besteht aus einer einzigen HTML-Datei, läuft komplett offline im Browser und braucht weder Server noch Bibliotheken.
+Eine kleine Web-App zum Zählen von Kassenbeuteln (Abschöpfung laut Z-Bericht + Bargeld). Die App ist eine einzige HTML-Datei, läuft komplett offline im Browser und braucht keinen Server. Nur für das optionale Auslesen von Fotos liegt eine Texterkennung im Ordner `vendor/`.
 
 **App öffnen:** https://jari-lulz.github.io/kassenzaehler/
 
 ## Was die App macht
 
-- Kopf mit Datum, „Gezählt von“ und Kuvert/Bemerkung
-- Beliebig viele Beutel, je Beutel ein oder mehrere Quittungsbeträge
+- Kopf mit Datum, „Gezählt von“, Kuvert/Bemerkung, Filiale/Kasse und Adresse
+- Beliebig viele Beutel; je Beutel eine Tageseinnahme mit Kassendatum, Z-Bericht-Nr. und genau einem Abschöpfungsbetrag (das Soll)
+- Optional: Foto vom Z-Bericht – die App liest Datum, Z-Bericht-Nr., Abschöpfung sowie (wenn lesbar) Filiale und Adresse selbst aus
 - Zählen per Stückzahl: Scheine 100, 50, 20, 10, 5 €; Münzen 2 €, 1 €, 50, 20, 10, 5, 2, 1 ct
-- Pro Beutel und gesamt: Soll laut Quittungen, Gezählt, Differenz
+- Pro Beutel und gesamt: Soll (Abschöpfung), Gezählt, Differenz; Warnung, wenn ein Z-Bericht doppelt eingetragen ist
 - Abschluss: Summe Geldtasche (Scheine) und Münzsack (Münzen) je Sorte
 - „Beleg als PDF speichern“: PDF mit Ergebnis, Stückelung, allen Beuteln und zwei Unterschriftszeilen
 
 ## So wird sie benutzt
 
-1. Oben Datum, deinen Namen und ggf. Kuvert/Bemerkung eintragen.
-2. Pro Beutel die Quittungsbeträge eintragen und dann Scheine und Münzen zählen (Zahl eintippen oder mit − / + ändern).
-3. „Fertig, nächster Beutel“ öffnet den nächsten Beutel. Grün „stimmt“ heißt: keine Differenz.
-4. Am Ende „Beleg als PDF speichern“. Am PC landet das PDF im Ordner Downloads, am Handy wird es über „Teilen“ angeboten (z. B. per Mail an dich).
-5. „Neu beginnen“ löscht alle Eingaben für die nächste Zählung.
+1. Oben Datum, deinen Namen und ggf. Kuvert/Bemerkung eintragen. Filiale/Kasse und Adresse merkt sich die App.
+2. Pro Beutel entweder auf **„Foto vom Z-Bericht“** tippen und die Quittung fotografieren (oder ein Foto auswählen) – oder Kassendatum, Z-Bericht-Nr. und Betrag Abschöpfung von Hand eintragen. Den Betrag darf man mit Minus abtippen (z. B. `-34,89`); in die Tüte gehört er ohne Minus. Ausgelesene Werte immer kurz mit der Quittung vergleichen.
+3. Scheine und Münzen zählen (Zahl eintippen oder mit − / + ändern).
+4. „Fertig, nächster Beutel“ öffnet den nächsten Beutel. Grün „stimmt“ heißt: keine Differenz.
+5. Am Ende „Beleg als PDF speichern“. Fehlen bei einem Beutel Angaben, fragt die App vorher nach. Am PC landet das PDF im Ordner Downloads, am Handy wird es über „Teilen“ angeboten (z. B. per Mail an dich).
+6. „Neu beginnen“ löscht alle Eingaben für die nächste Zählung.
 
-**Datenschutz:** Die Eingaben werden nur im Browser des jeweiligen Geräts gespeichert. Sie werden nirgendwohin geschickt, auch nicht zu GitHub, und PC und Handy gleichen sich nicht ab. Wer die Browserdaten löscht, löscht auch die Eingaben – deshalb vorher den Beleg speichern.
+**Datenschutz:** Die Eingaben werden nur im Browser des jeweiligen Geräts gespeichert. Auch Fotos werden direkt auf dem Gerät ausgelesen und weder gespeichert noch hochgeladen. Sie werden nirgendwohin geschickt, auch nicht zu GitHub, und PC und Handy gleichen sich nicht ab. Wer die Browserdaten löscht, löscht auch die Eingaben – deshalb vorher den Beleg speichern.
 
 ## Installation – drei Wege
 
@@ -43,6 +45,8 @@ Eine kleine Web-App zum Zählen von Kassenbeuteln (Quittungen + Bargeld). Sie be
 
 `index.html` (oder `windows-paket/Kassenzaehler.html`) herunterladen und per Doppelklick im Browser öffnen. Das genügt.
 
+> Das Auslesen von Fotos gibt es nur in der Web-App (Weg a). Beim Öffnen als lokale Datei (Wege b und c) ist der Foto-Knopf ausgeblendet; die Angaben werden dann eingetippt.
+
 ## Dateien
 
 | Datei | Zweck |
@@ -50,6 +54,7 @@ Eine kleine Web-App zum Zählen von Kassenbeuteln (Quittungen + Bargeld). Sie be
 | `index.html` | die App |
 | `manifest.webmanifest`, `icons/` | macht die App installierbar |
 | `sw.js` | Service Worker, damit die App offline startet |
+| `vendor/tesseract/` | Texterkennung für Fotos ([Tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1, Apache-2.0, mit deutschen Sprachdaten); wird nur beim ersten Foto geladen |
 | `windows-paket/` | App ohne Service Worker, Installationsskript und Anleitung für Windows |
 
-Wenn `index.html` geändert wird, in `sw.js` die Versionsnummer (`kassenzaehler-v1`) erhöhen, damit installierte Apps die neue Fassung sicher laden.
+Wenn `index.html` geändert wird, in `sw.js` die Versionsnummer (`kassenzaehler-v2`) erhöhen, damit installierte Apps die neue Fassung sicher laden.

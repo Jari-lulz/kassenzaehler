@@ -1,6 +1,6 @@
 // Service Worker für den Kassenzähler: speichert die App zwischen, damit sie offline startet.
 // Bei Änderungen an den Dateien die Versionsnummer erhöhen.
-const CACHE = 'kassenzaehler-v1';
+const CACHE = 'kassenzaehler-v2';
 const FILES = [
   './',
   './index.html',
@@ -40,6 +40,13 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Manifest und Icons: aus dem Zwischenspeicher, sonst aus dem Netz.
-  e.respondWith(caches.match(req).then(hit => hit || fetch(req)));
+  // Manifest, Icons und Texterkennung (vendor/): aus dem Zwischenspeicher, sonst aus dem Netz.
+  // Die Texterkennung (ca. 9 MB) wird erst beim ersten Foto geladen und dann für offline gemerkt.
+  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+    if (res.ok && new URL(req.url).pathname.includes('/vendor/')) {
+      const copy = res.clone();
+      caches.open(CACHE).then(c => c.put(req, copy));
+    }
+    return res;
+  })));
 });

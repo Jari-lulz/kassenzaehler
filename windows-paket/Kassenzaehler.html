@@ -69,6 +69,12 @@ tr.tot td{font-weight:700;border-bottom:2px solid var(--ink)}
 .dlg p{margin:0 0 14px}
 .empty{color:var(--mute);padding:14px 0}
 input.err{border-color:var(--bad)}
+.hint{font-size:13px;color:var(--mute)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:12px}
+.ocrrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:12px}
+.note{margin-top:10px;padding:8px 12px;border-radius:10px;font-size:14px;background:var(--card)}
+.note.ok{background:var(--okbg);color:var(--ok)}.note.bad,.warn{background:var(--badbg);color:var(--bad)}
+.warn{margin-top:10px;padding:8px 12px;border-radius:10px;font-size:14px}
 input[type=number]{-moz-appearance:textfield;appearance:textfield}input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 @media (prefers-reduced-motion:no-preference){.bag{transition:box-shadow .2s}}
 </style>
@@ -76,16 +82,18 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input::-webkit
 <body>
 <div class="wrap">
   <h1>Kassenbeutel zählen</h1>
-  <p class="sub">Pro Beutel Quittungsbeträge eintragen, Scheine und Münzen zählen, am Ende den Beleg als PDF speichern. Die Eingaben bleiben gespeichert, bis du „Neu beginnen“ drückst.</p>
+  <p class="sub">Pro Beutel Kassendatum, Z-Bericht und Abschöpfungsbetrag eintragen (oder ein Foto vom Z-Bericht auslesen lassen), Scheine und Münzen zählen, am Ende den Beleg als PDF speichern. Die Eingaben bleiben gespeichert, bis du „Neu beginnen“ drückst.</p>
 
   <div class="meta">
     <div><label for="m-date">Datum</label><input id="m-date" type="date"></div>
     <div><label for="m-name">Gezählt von</label><input id="m-name" type="text" autocomplete="name" placeholder="Vor- und Nachname"></div>
     <div><label for="m-note">Kuvert / Bemerkung</label><input id="m-note" type="text" placeholder="z. B. Kuvert Nr. 12"></div>
+    <div><label for="m-fil">Filiale / Kasse</label><input id="m-fil" type="text" inputmode="numeric" placeholder="Nummer oben auf dem Z-Bericht"></div>
+    <div><label for="m-adr">Adresse</label><input id="m-adr" type="text" placeholder="Straße, PLZ Ort"></div>
   </div>
 
   <div class="bar" id="bar">
-    <div>Laut Quittungen<b class="num" id="b-soll">0,00 €</b></div>
+    <div>Soll (Abschöpfung)<b class="num" id="b-soll">0,00 €</b></div>
     <div>Gezählt<b class="num" id="b-ist">0,00 €</b></div>
     <div id="b-dwrap">Differenz<b class="num" id="b-diff">0,00 €</b></div>
   </div>
@@ -116,6 +124,7 @@ const NOTES=[10000,5000,2000,1000,500];
 const COINS=[200,100,50,20,10,5,2,1];
 const ALL=[...NOTES,...COINS];
 const KEY='kassenbeutel-v1';
+const CAN_OCR=/^https?:$/.test(location.protocol)&&'createImageBitmap' in window;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -128,15 +137,20 @@ function parseAmt(s){s=String(s||'').replace(/[\s€]/g,'');if(!s)return null;
   if(!/^-?\d*\.?\d*$/.test(s)||s==='.'||s==='-')return NaN;const v=Math.round(parseFloat(s)*100);return isNaN(v)?NaN:v;}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 let uid=Date.now();
-function newBag(n){return{id:'b'+(uid++),label:'Beutel '+n,receipts:[''],counts:{}};}
+function newBag(n){return{id:'b'+(uid++),label:'Beutel '+n,kdate:'',zb:'',amount:'',counts:{}};}
+function fmtDate(d){return d?d.split('-').reverse().join('.'):'';}
+function bagTitle(b){const d=fmtDate(b.kdate),z=b.zb?'Z-Bericht '+b.zb:'';return d&&z?d+' · '+z:(d||z||b.label||'Beutel');}
 
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY));}catch(e){S=null}
-if(!S||!Array.isArray(S.bags)){S={meta:{date:today(),name:'',note:''},bags:[newBag(1)],open:null};S.open=S.bags[0].id;}
+if(!S||!Array.isArray(S.bags)){S={meta:{date:today(),name:'',note:'',fil:'',adr:''},bags:[newBag(1)],open:null};S.open=S.bags[0].id;}
+/* ältere Speicherstände (mehrere Quittungen je Beutel) übernehmen */
+for(const b of S.bags){if(b.amount===undefined){const v=(b.receipts||[]).map(parseAmt).filter(x=>x!==null&&!isNaN(x));
+  b.amount=v.length?eur(v.reduce((a,x)=>a+Math.abs(x),0)).replace(/[ €.]/g,''):'';b.kdate=b.kdate||'';b.zb=b.zb||'';}delete b.receipts;}
+S.meta.fil=S.meta.fil||'';S.meta.adr=S.meta.adr||'';
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 
-function bagCalc(b){let soll=0,bad=false,any=false;
-  for(const r of b.receipts){const v=parseAmt(r);if(v===null)continue;if(isNaN(v)){bad=true;continue}soll+=v;any=true;}
+function bagCalc(b){const v=parseAmt(b.amount);const bad=Number.isNaN(v),any=v!==null&&!bad;const soll=any?Math.abs(v):0;
   let ist=0,notes=0,coins=0,cnt=0;
   for(const d of ALL){const n=+b.counts[d]||0;cnt+=n;ist+=n*d;if(d>=500)notes+=n*d;else coins+=n*d;}
   const diff=ist-soll;
@@ -155,21 +169,25 @@ function rowHtml(b,d){const n=+b.counts[d]||0;return`<div class="row"><span clas
   <span class="sum num" data-rs="${d}">${n?eur(n*d):''}</span></div>`;}
 
 function render(){
-  $('m-date').value=S.meta.date||'';$('m-name').value=S.meta.name||'';$('m-note').value=S.meta.note||'';
+  for(const k of['date','name','note','fil','adr'])$('m-'+k).value=S.meta[k]||'';
   $('bags').innerHTML=S.bags.length?S.bags.map(b=>{const c=bagCalc(b),open=S.open===b.id;
     return`<section class="bag" data-bag="${b.id}"><header data-toggle="${b.id}" aria-expanded="${open}">
-      <span class="t">${esc(b.label||'Beutel')}</span><span class="s num" data-hs>${eur(c.ist)}</span><span data-hp>${pill(c)}</span></header>
+      <span class="t">${esc(bagTitle(b))}</span><span class="s num" data-hs>${eur(c.ist)}</span><span data-hp>${pill(c)}</span></header>
       ${open?`<div class="body">
-        <label style="margin-top:12px" for="lb-${b.id}">Bezeichnung</label><input id="lb-${b.id}" data-label value="${esc(b.label)}">
-        <div class="grp"><span>Quittungen</span><span class="num" data-fsoll>${eur(c.soll)}</span></div>
-        ${b.receipts.map((r,i)=>`<div class="rec"><input class="n${isNaN(parseAmt(r))?' err':''}" inputmode="decimal" data-rec="${i}" value="${esc(r)}" placeholder="Betrag, z. B. 12,50" aria-label="Quittung ${i+1}">
-          ${b.receipts.length>1?`<button type="button" class="del" data-delrec="${i}" aria-label="Quittung entfernen">✕</button>`:''}</div>`).join('')}
-        <button type="button" class="ghost" data-addrec>+ weitere Quittung</button>
+        ${CAN_OCR?`<div class="ocrrow"><button type="button" data-photo>Foto vom Z-Bericht</button><span class="hint">optional: liest Datum, Z-Bericht und Abschöpfung aus</span>
+          <input type="file" accept="image/*" data-file hidden></div>`:''}
+        ${ocrNote[b.id]?`<div class="note ${ocrNote[b.id].k}" role="status">${esc(ocrNote[b.id].t)}</div>`:''}
+        <div class="two"><div><label for="kd-${b.id}">Kassendatum</label><input id="kd-${b.id}" type="date" data-kdate value="${esc(b.kdate)}"></div>
+          <div><label for="zb-${b.id}">Z-Bericht-Nr.</label><input id="zb-${b.id}" type="text" inputmode="numeric" data-zb value="${esc(b.zb)}" placeholder="z. B. 80"></div></div>
+        <label style="margin-top:12px" for="am-${b.id}">Betrag Abschöpfung laut Quittung</label>
+        <input id="am-${b.id}" class="n${Number.isNaN(parseAmt(b.amount))?' err':''}" inputmode="decimal" data-amt value="${esc(b.amount)}" placeholder="z. B. -34,89">
+        <div class="hint" style="margin-top:4px">Darf mit Minus eingetragen werden – in die Tüte gehört der Betrag ohne Minus.</div>
+        <div class="warn" data-dup hidden>Dieser Z-Bericht ist schon bei einem anderen Beutel eingetragen.</div>
         <div class="grp"><span>Scheine</span><span class="num" data-fn>${eur(c.notes)}</span></div>
         ${NOTES.map(d=>rowHtml(b,d)).join('')}
         <div class="grp"><span>Münzen</span><span class="num" data-fc>${eur(c.coins)}</span></div>
         ${COINS.map(d=>rowHtml(b,d)).join('')}
-        <div class="foot"><div>Quittungen<b class="num" data-f1>${eur(c.soll)}</b></div><div>Gezählt<b class="num" data-f2>${eur(c.ist)}</b></div><div>Differenz<b class="num" data-f3>${signed(c.diff)}</b></div></div>
+        <div class="foot"><div>Soll<b class="num" data-f1>${eur(c.soll)}</b></div><div>Gezählt<b class="num" data-f2>${eur(c.ist)}</b></div><div>Differenz<b class="num" data-f3>${signed(c.diff)}</b></div></div>
         <div class="acts"><button type="button" class="pri" data-done>Fertig, nächster Beutel</button><button type="button" class="del" data-delbag>Beutel löschen</button></div>
       </div>`:''}</section>`;}).join(''):'<p class="empty">Noch kein Beutel. Leg los mit „Beutel hinzufügen“.</p>';
   update();}
@@ -179,7 +197,8 @@ function update(){
     el.querySelector('[data-hs]').textContent=eur(c.ist);el.querySelector('[data-hp]').innerHTML=pill(c);
     const f=k=>el.querySelector(k);
     if(f('[data-f1]')){f('[data-f1]').textContent=eur(c.soll);f('[data-f2]').textContent=eur(c.ist);f('[data-f3]').textContent=signed(c.diff);
-      f('[data-fsoll]').textContent=eur(c.soll);f('[data-fn]').textContent=eur(c.notes);f('[data-fc]').textContent=eur(c.coins);
+      const key=b.kdate+'|'+b.zb;f('[data-dup]').hidden=!(b.kdate&&b.zb&&S.bags.some(x=>x!==b&&x.kdate+'|'+x.zb===key));
+      f('[data-fn]').textContent=eur(c.notes);f('[data-fc]').textContent=eur(c.coins);
       for(const d of ALL){const n=+b.counts[d]||0;f(`[data-rs="${d}"]`).textContent=n?eur(n*d):'';}}}
   const t=totals();
   $('b-soll').textContent=eur(t.soll);$('b-ist').textContent=eur(t.ist);$('b-diff').textContent=signed(t.diff);
@@ -194,28 +213,29 @@ function setCount(b,d,v){v=Math.max(0,Math.floor(+v||0));if(v)b.counts[d]=v;else
 
 $('bags').addEventListener('input',e=>{const t=e.target,b=bagOf(t);if(!b)return;
   if(t.dataset.cnt){setCount(b,t.dataset.cnt,t.value);}
-  else if(t.dataset.rec!==undefined){b.receipts[+t.dataset.rec]=t.value;t.classList.toggle('err',isNaN(parseAmt(t.value)));}
-  else if(t.hasAttribute('data-label')){b.label=t.value;t.closest('.bag').querySelector('.t').textContent=t.value||'Beutel';}
+  else if(t.hasAttribute('data-amt')){b.amount=t.value;t.classList.toggle('err',Number.isNaN(parseAmt(t.value)));}
+  else if(t.hasAttribute('data-kdate')){b.kdate=t.value;t.closest('.bag').querySelector('.t').textContent=bagTitle(b);}
+  else if(t.hasAttribute('data-zb')){b.zb=t.value.trim();t.closest('.bag').querySelector('.t').textContent=bagTitle(b);}
+  else return;
   update();});
 $('bags').addEventListener('click',e=>{const t=e.target.closest('button,header');if(!t)return;const b=bagOf(t);if(!b)return;
   if(t.dataset.toggle){S.open=S.open===b.id?null:b.id;render();return}
   if(t.dataset.step){const d=t.dataset.d;setCount(b,d,(+b.counts[d]||0)+(+t.dataset.step));
     const inp=t.parentNode.querySelector('input');inp.value=b.counts[d]||'';update();return}
-  if(t.hasAttribute('data-addrec')){b.receipts.push('');render();const r=document.querySelectorAll(`[data-bag="${b.id}"] [data-rec]`);r[r.length-1].focus();return}
-  if(t.dataset.delrec!==undefined){b.receipts.splice(+t.dataset.delrec,1);render();return}
+  if(t.hasAttribute('data-photo')){t.closest('.body').querySelector('[data-file]').click();return}
   if(t.hasAttribute('data-done')){const i=S.bags.indexOf(b);if(i===S.bags.length-1){const nb=newBag(S.bags.length+1);S.bags.push(nb);S.open=nb.id;}else S.open=S.bags[i+1].id;
-    render();const el=document.querySelector(`[data-bag="${S.open}"]`);if(el){el.scrollIntoView({block:'start'});const r=el.querySelector('[data-rec]');r&&r.focus({preventScroll:true});}return}
-  if(t.hasAttribute('data-delbag')){ask(`„${b.label}“ wirklich löschen?`,()=>{S.bags=S.bags.filter(x=>x!==b);S.open=null;render();});}});
+    render();const el=document.querySelector(`[data-bag="${S.open}"]`);if(el){el.scrollIntoView({block:'start'});const r=el.querySelector('[data-kdate]');r&&r.focus({preventScroll:true});}return}
+  if(t.hasAttribute('data-delbag')){ask(`„${bagTitle(b)}“ wirklich löschen?`,()=>{S.bags=S.bags.filter(x=>x!==b);S.open=null;render();});}});
 $('add-bag').addEventListener('click',()=>{const nb=newBag(S.bags.length+1);S.bags.push(nb);S.open=nb.id;render();
-  const el=document.querySelector(`[data-bag="${nb.id}"]`);el.scrollIntoView({block:'start'});el.querySelector('[data-rec]').focus({preventScroll:true});});
-for(const k of['date','name','note'])$('m-'+k).addEventListener('input',e=>{S.meta[k]=e.target.value;save();});
+  const el=document.querySelector(`[data-bag="${nb.id}"]`);el.scrollIntoView({block:'start'});el.querySelector('[data-kdate]').focus({preventScroll:true});});
+for(const k of['date','name','note','fil','adr'])$('m-'+k).addEventListener('input',e=>{S.meta[k]=e.target.value;save();});
 
-let onYes=null;
-function ask(text,fn){$('ovl-t').textContent=text;onYes=fn;$('ovl').classList.add('show');$('ovl-y').focus();}
-$('ovl-y').addEventListener('click',()=>{$('ovl').classList.remove('show');onYes&&onYes();onYes=null;});
-$('ovl-n').addEventListener('click',()=>{$('ovl').classList.remove('show');onYes=null;});
+let onYes=null,onNo=null;
+function ask(text,fn,no){$('ovl-t').textContent=text;onYes=fn;onNo=no||null;$('ovl').classList.add('show');$('ovl-y').focus();}
+$('ovl-y').addEventListener('click',()=>{$('ovl').classList.remove('show');const f=onYes;onYes=onNo=null;f&&f();});
+$('ovl-n').addEventListener('click',()=>{$('ovl').classList.remove('show');const f=onNo;onYes=onNo=null;f&&f();});
 $('reset').addEventListener('click',()=>ask('Alle Eingaben löschen und neu beginnen? Speichere vorher den Beleg.',()=>{
-  const name=S.meta.name;S={meta:{date:today(),name,note:''},bags:[newBag(1)],open:null};S.open=S.bags[0].id;render();msg('');}));
+  const {name,fil,adr}=S.meta;S={meta:{date:today(),name,note:'',fil,adr},bags:[newBag(1)],open:null};S.open=S.bags[0].id;render();msg('');}));
 
 function msg(t,kind){const m=$('msg');m.textContent=t;m.className='msg'+(t?' show '+(kind||'ok'):'');}
 
@@ -239,12 +259,14 @@ function makePdf(){
   T(50,y,'Zählprotokoll Bargeld',20,true);y-=24;
   T(50,y,'Datum: '+dStr+'     Erstellt um: '+tStr+' Uhr',10);y-=14;
   T(50,y,'Gezählt von: '+(S.meta.name||''),10);y-=14;
+  if(S.meta.fil){T(50,y,'Filiale / Kasse: '+S.meta.fil,10);y-=14;}
+  if(S.meta.adr){for(const l of wrap('Adresse: '+S.meta.adr,495,10)){T(50,y,l,10);y-=14;}}
   if(S.meta.note){T(50,y,'Kuvert / Bemerkung: '+S.meta.note,10);y-=14;}
   T(50,y,'Anzahl Beutel: '+S.bags.length,10);y-=10;L(50,y,545,1);y-=24;
 
   T(50,y,'Ergebnis',13,true);y-=18;
-  for(const [a,v,b] of [['Summe laut Quittungen',eur(t.soll)],['Gezählt gesamt',eur(t.ist)],['Differenz',signed(t.diff),true]]){T(50,y,a,11,b);R(545,y,v,11,b);y-=15;}
-  T(50,y,t.diff===0?'Gezählter Betrag stimmt mit den Quittungen überein.':'Achtung: Gezählter Betrag weicht von den Quittungen ab.',10,true);y-=26;
+  for(const [a,v,b] of [['Summe Abschöpfungen (Soll)',eur(t.soll)],['Gezählt gesamt',eur(t.ist)],['Differenz',signed(t.diff),true]]){T(50,y,a,11,b);R(545,y,v,11,b);y-=15;}
+  T(50,y,t.diff===0?'Gezählter Betrag stimmt mit den Abschöpfungen überein.':'Achtung: Gezählter Betrag weicht von den Abschöpfungen ab.',10,true);y-=26;
 
   const table=(title,list,sum)=>{need(40+list.length*14);T(50,y,title,13,true);y-=6;L(50,y,545);y-=13;
     T(50,y,'Sorte',9,true);R(330,y,'Stück',9,true);R(545,y,'Betrag',9,true);y-=4;L(50,y,545);y-=13;
@@ -255,12 +277,11 @@ function makePdf(){
 
   need(40);T(50,y,'Beutel im Einzelnen',13,true);y-=6;L(50,y,545);y-=16;
   S.bags.forEach((b,i)=>{const c=bagCalc(b);
-    const recs=b.receipts.map(parseAmt).filter(v=>v!==null&&!isNaN(v));
-    const recLine='Quittungen: '+(recs.length?recs.map(eur).join(' + ')+(recs.length>1?' = '+eur(c.soll):''):'keine');
+    const recLine='Kassendatum: '+(fmtDate(b.kdate)||'–')+'   Z-Bericht: '+(b.zb||'–')+'   Abschöpfung laut Quittung: '+(c.status==='open'||parseAmt(b.amount)===null?'nicht eingetragen':eur(c.soll));
     const st=ALL.filter(d=>+b.counts[d]).map(d=>b.counts[d]+' × '+dname(d)).join(', ')||'nichts gezählt';
     const l1=wrap(recLine,495,9.5),l2=wrap('Stückelung: '+st,495,9.5);
     need(34+(l1.length+l2.length)*12);
-    T(50,y,(i+1)+'. '+(b.label||'Beutel'),11,true);
+    T(50,y,(i+1)+'. '+bagTitle(b),11,true);
     R(545,y,c.status==='ok'?'stimmt':c.status==='open'?'leer':'Differenz '+signed(c.diff),10,true);y-=14;
     for(const l of l1){T(62,y,l,9.5);y-=12;}
     T(62,y,'Gezählt: '+eur(c.ist)+'   (Scheine '+eur(c.notes)+', Münzen '+eur(c.coins)+')',9.5);y-=12;
@@ -291,7 +312,9 @@ function makePdf(){
 
 $('pdf').addEventListener('click',async()=>{
   if(!S.meta.name.trim()){msg('Bitte trag oben bei „Gezählt von“ deinen Namen ein.','bad');$('m-name').focus();return}
-  if(S.bags.some(b=>bagCalc(b).bad)){msg('Mindestens eine Quittung hat einen ungültigen Betrag (rot markiert). Bitte prüfen.','bad');return}
+  if(S.bags.some(b=>bagCalc(b).bad)){msg('Mindestens ein Abschöpfungsbetrag ist ungültig (rot markiert). Bitte prüfen.','bad');return}
+  const miss=S.bags.filter(b=>!b.kdate||!b.zb||parseAmt(b.amount)===null).length;
+  if(miss&&!await new Promise(res=>ask(`Bei ${miss} ${miss===1?'Beutel fehlen':'Beuteln fehlen'} Kassendatum, Z-Bericht oder Abschöpfungsbetrag. Trotzdem speichern?`,()=>res(true),()=>res(false))))return;
   const bytes=makePdf();const fname='Zaehlprotokoll_'+(S.meta.date||today())+'.pdf';
   const file=new File([bytes],fname,{type:'application/pdf'});
   if(navigator.canShare&&navigator.canShare({files:[file]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){
@@ -300,7 +323,43 @@ $('pdf').addEventListener('click',async()=>{
   setTimeout(()=>URL.revokeObjectURL(url),4000);
   msg('PDF „'+fname+'“ wurde gespeichert (Ordner Downloads). Du kannst es jetzt per Mail an dich schicken.');});
 
-window.__kz={makePdf,bagCalc,totals,parseAmt,eur,get S(){return S},set S(v){S=v}};
+/* ---------- Foto vom Z-Bericht auslesen (Tesseract.js, liegt im Ordner vendor/, wird erst bei Bedarf geladen) ---------- */
+function parseReceipt(text){
+  const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean),r={};
+  const money=l=>{const m=l.match(/(\d{1,3}(?:\.\d{3})*,\d{2})(?!.*\d,\d{2})/);return m?m[1]:null;};
+  const dm=l=>{const m=l.match(/\b([0-3]\d)\.([01]\d)\.(20\d\d)\b/);return m?m[3]+'-'+m[2]+'-'+m[1]:null;};
+  const z=text.match(/Z\s*-?\s*Bericht\s*:?\s*(\d{1,6})/i)||text.match(/\d{1,2}:\d{2}\s*[-–—]\s*0*(\d{1,6})\b/);
+  if(z)r.zb=String(+z[1]);
+  const bis=lines.find(l=>/Bericht\s*bis/i.test(l)&&dm(l));r.kdate=bis?dm(bis):(lines.map(dm).find(Boolean)||null);
+  for(const re of [/Absch[öo]pf/i,/Barzahlung/i,/^Betrag\s*:/i]){const l=lines.find(l=>re.test(l)&&money(l));if(l){r.amount=money(l);break}}
+  const fl=lines.find(l=>dm(l)&&/^\W*\d{8}\b/.test(l));if(fl)r.fil=fl.match(/\d{8}/)[0];
+  const st=lines.map(l=>l.match(/([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\-]*(?:str(?:aße|\.)?|weg|platz|allee|ring|gasse|damm)\.?\s*\d+\s?[a-z]?)$/i)).find(Boolean);
+  const ort=lines.map(l=>l.match(/\b(\d{5}\s+[A-ZÄÖÜ][a-zäöüß]+(?:[ -][A-ZÄÖÜ]?[a-zäöüß]+)*)$/)).find(Boolean);
+  if(st&&ort)r.adr=(lines.some(l=>/Deutsche Post AG/i.test(l))?'Deutsche Post AG, ':'')+st[1].replace(/\.(?=\d)/,'. ')+', '+ort[1];
+  return r;}
+let ocrWorker=null;const ocrNote={};
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Laden fehlgeschlagen'));document.head.appendChild(s);});}
+async function readPhoto(file){
+  if(!window.Tesseract)await loadScript('vendor/tesseract/tesseract.min.js');
+  if(!ocrWorker)ocrWorker=await Tesseract.createWorker('deu',1,{workerPath:'vendor/tesseract/worker.min.js',corePath:'vendor/tesseract/',langPath:'vendor/tesseract/',gzip:true});
+  const img=await createImageBitmap(file);const sc=Math.min(1,1800/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+  const g=c.getContext('2d');g.filter='grayscale(1) contrast(1.4)';g.drawImage(img,0,0,c.width,c.height);
+  return parseReceipt((await ocrWorker.recognize(c)).data.text);}
+$('bags').addEventListener('change',async e=>{const t=e.target;if(!t.hasAttribute('data-file')||!t.files[0])return;const b=bagOf(t);if(!b)return;
+  const file=t.files[0];ocrNote[b.id]={k:'',t:'Foto wird ausgelesen … beim ersten Mal kann das einige Sekunden dauern.'};render();
+  try{const r=await readPhoto(file),got=[],miss=[];
+    if(r.kdate){b.kdate=r.kdate;got.push('Datum '+fmtDate(r.kdate));}else miss.push('Kassendatum');
+    if(r.zb){b.zb=r.zb;got.push('Z-Bericht '+r.zb);}else miss.push('Z-Bericht');
+    if(r.amount){b.amount=r.amount;got.push('Abschöpfung '+eur(parseAmt(r.amount)));}else miss.push('Abschöpfung');
+    if(r.fil&&!S.meta.fil){S.meta.fil=r.fil;got.push('Filiale '+r.fil);}
+    if(r.adr&&!S.meta.adr){S.meta.adr=r.adr;got.push('Adresse');}
+    ocrNote[b.id]=got.length?{k:miss.length?'bad':'ok',t:'Erkannt: '+got.join(', ')+'. Bitte mit der Quittung vergleichen.'+(miss.length?' Nicht erkannt: '+miss.join(', ')+' – bitte eintippen.':'')}
+      :{k:'bad',t:'Auf dem Foto wurde nichts erkannt. Bitte die Angaben eintippen oder ein schärferes Foto versuchen (Quittung flach, gut beleuchtet, ganz im Bild).'};
+  }catch(err){ocrNote[b.id]={k:'bad',t:'Das Foto konnte nicht ausgelesen werden. Bitte die Angaben eintippen.'};}
+  render();});
+
+window.__kz={parseReceipt,makePdf,bagCalc,totals,parseAmt,eur,get S(){return S},set S(v){S=v}};
 render();
 }
 </script>
