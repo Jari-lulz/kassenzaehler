@@ -1,6 +1,6 @@
 // Service Worker für den Kassenzähler: speichert die App zwischen, damit sie offline startet.
 // Bei Änderungen an den Dateien die Versionsnummer erhöhen.
-const CACHE = 'kassenzaehler-v6';
+const CACHE = 'kassenzaehler-v7';
 const FILES = [
   './',
   './index.html',

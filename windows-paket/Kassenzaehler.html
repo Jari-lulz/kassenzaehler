@@ -102,6 +102,7 @@ input.err{border-color:var(--bad);background:var(--badbg)}
 .chk:has(input:checked){background:var(--okbg);border-style:solid;border-color:transparent}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:30;max-width:min(560px,calc(100% - 24px));background:var(--ink);color:var(--page);padding:10px 16px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px;display:none}
 .toast.show{display:block}
+@media (pointer:fine){.cam{display:none}}
 input[type=number]{-moz-appearance:textfield;appearance:textfield}input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 /* PC: breiter, Spalten nebeneinander */
 @media (min-width:700px){
@@ -154,7 +155,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input::-webkit
 
   <h2>Beutel</h2>
   <div id="bags"></div>
-  <button class="pri" id="add-bag">+ Beutel hinzufügen</button>
+  <button id="add-bag">+ Weiteren Beutel hinzufügen</button>
 
   <h2>Abschluss</h2>
   <div class="cols2">
@@ -169,10 +170,11 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input::-webkit
     <table><tbody id="tb-notes"></tbody></table>
     <div class="grp"><span>Münzsack (Münzen)</span><span class="num" id="t-coins"></span></div>
     <table><tbody id="tb-coins"></tbody></table>
+    <div class="note ok" id="aus-note" hidden></div>
   </div>
   </div>
   <div class="acts">
-    <button class="pri" id="pdf">Beleg als PDF speichern</button>
+    <button class="pri" id="pdf">Abrechnung abschließen und als PDF speichern</button>
     <button class="ghost" id="reset">Neu beginnen</button>
   </div>
   <div class="msg" id="msg" role="status"></div>
@@ -190,6 +192,8 @@ const KEY='kassenbeutel-v1';
 /* feste Angaben der Filiale – erscheinen im Kopf und im PDF */
 const FILIALE='81053973';
 const ADRESSE='Deutsche Post AG, Bertolt-Brecht-Str. 40, 18507 Grimmen';
+const ICAM='<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const IUP='<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>';
 const CAN_OCR=/^https?:$/.test(location.protocol)&&'createImageBitmap' in window;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -260,8 +264,10 @@ function render(){
     return`<section class="bag" data-bag="${b.id}"><header data-toggle="${b.id}" aria-expanded="${open}">
       <span class="t">${esc(bagTitle(b))}</span><span class="s num" data-hs>${b.none?'':eur(c.ist)}</span><span data-hp>${pill(c)}</span></header>
       ${open?`<div class="body"><div class="bgrid"><div class="col-q">
-        ${CAN_OCR?`<div class="ocrrow"><button type="button" data-photo>Foto der Quittung</button><span class="hint">optional: Z-Bericht oder Entnahmebeleg – liest Datum, Nummer und Betrag aus</span>
-          <input type="file" accept="image/*" data-file hidden></div>`:''}
+        ${CAN_OCR?`<div class="ocrrow"><button type="button" class="cam" data-photo="cam">${ICAM}Foto aufnehmen</button><button type="button" data-photo="up">${IUP}Foto hochladen</button>
+          <span class="hint">optional: Z-Bericht oder Entnahmebeleg – liest Datum, Nummer und Betrag aus</span>
+          <input type="file" accept="image/*" capture="environment" data-file data-cam hidden><input type="file" accept="image/*" data-file data-up hidden></div>`
+          :`<div class="hint" style="margin-top:10px">Foto-Erfassung gibt es nur in der Web-App (über den Link geöffnet), nicht beim Öffnen als Datei.</div>`}
         ${ocrNote[b.id]?`<div class="note ${ocrNote[b.id].k}" role="status">${esc(ocrNote[b.id].t)}</div>`:''}
         <div class="two three"><div><label for="kd-${b.id}">Kassendatum</label><input id="kd-${b.id}" type="date" data-kdate value="${esc(b.kdate)}"></div>
           <div><label for="zb-${b.id}">Z-Bericht-Nr.</label><input id="zb-${b.id}" type="text" inputmode="numeric" data-zb value="${esc(b.zb)}" placeholder="z. B. 80"></div>
@@ -316,7 +322,8 @@ function updAus(){if(ausBags().map(b=>b.id).join()!==ausIds)renderAus();
   const done={};$('verr-list').innerHTML=S.bags.map(b=>{const c=bagCalc(b);if(c.status!=='verr'||done[b.id])return'';done[b.id]=done[c.partner.id]=1;
     const neg=c.diff<0?b:c.partner,pos=c.diff<0?c.partner:b;
     return`<div class="note ok">Automatisch verrechnet: In „${esc(bagTitle(neg))}“ fehlen ${esc(eur(Math.abs(c.diff)))}, in „${esc(bagTitle(pos))}“ ist derselbe Betrag zu viel.</div>`;}).join('');
-  const t=totals();$('t-aus').textContent=t.aus?'Ausgleich '+signed(t.aus):'';}
+  const t=totals();$('t-aus').textContent=t.aus?'Ausgleich '+signed(t.aus):'';
+  $('aus-note').hidden=!t.aus;$('aus-note').textContent=t.aus?'Zusätzlich nachträglich ausgeglichen: '+signed(t.aus)+' (in der Stückelung oben nicht enthalten).':'';}
 $('aus-list').addEventListener('input',e=>{const t=e.target,r=t.closest('[data-ab]');if(!r)return;const b=S.bags.find(x=>x.id===r.dataset.ab);if(!b)return;
   if(t.hasAttribute('data-aus'))b.aus=t.value;else if(t.hasAttribute('data-ausn'))b.ausNote=t.value;else return;
   ausIds=ausBags().map(x=>x.id).join();update();});
@@ -339,7 +346,7 @@ $('bags').addEventListener('click',e=>{const t=e.target.closest('button,header')
   if(t.dataset.step){const d=t.dataset.d;setCount(b,d,(+b.counts[d]||0)+(+t.dataset.step));
     const inp=t.parentNode.querySelector('input');inp.value=b.counts[d]||'';update();return}
   if(t.hasAttribute('data-savenow')){saveNow();return}
-  if(t.hasAttribute('data-photo')){t.closest('.body').querySelector('[data-file]').click();return}
+  if(t.hasAttribute('data-photo')){t.closest('.body').querySelector(t.dataset.photo==='cam'?'[data-cam]':'[data-up]').click();return}
   if(t.hasAttribute('data-done')){const i=S.bags.indexOf(b);if(i===S.bags.length-1){const nb=newBag(S.bags.length+1);S.bags.push(nb);S.open=nb.id;}else S.open=S.bags[i+1].id;
     render();const el=document.querySelector(`[data-bag="${S.open}"]`);if(el){el.scrollIntoView({block:'start'});const r=el.querySelector('[data-kdate]');r&&r.focus({preventScroll:true});}return}
   if(t.hasAttribute('data-delbag')){ask(`„${bagTitle(b)}“ wirklich löschen?`,()=>{S.bags=S.bags.filter(x=>x!==b);S.open=null;render();});}});
@@ -396,6 +403,7 @@ function makePdf(){
     y+=4;L(50,y,545,1);y-=13;T(50,y,'Summe',11,true);R(545,y,eur(sum),11,true);y-=26;};
   table('Geldtasche (Scheine)',NOTES,t.notes);
   table('Münzsack (Münzen)',COINS,t.coins);
+  if(t.aus){need(30);T(50,y+6,'Zusätzlich nachträglich ausgeglichen: '+signed(t.aus)+' (in der Stückelung oben nicht enthalten)',10,true);y-=20;}
 
   need(40);T(50,y,'Beutel im Einzelnen',13,true);y-=6;L(50,y,545);y-=16;
   S.bags.forEach((b,i)=>{const c=bagCalc(b);
